@@ -114,6 +114,7 @@ public class GameConfig
     public GamepadBindings PadAnalog2 { get; set; } = GamepadBindings.Empty();
     public PadKind PadKind { get; set; } = PadKind.Analog;
     public PadKind PadKind2 { get; set; } = PadKind.Digital;
+    public int RumbleStrength { get; set; } = 100;
 
     public PadKind KindFor(int port)
     {

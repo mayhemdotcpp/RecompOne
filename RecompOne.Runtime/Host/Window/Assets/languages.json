@@ -946,6 +946,14 @@
       "zh-CN": "按键设定",
       "fr-FR": "Contrôles"
     },
+    "settings.input.rumble": {
+      "en": "Vibration strength",
+      "pt-BR": "Força da vibração",
+      "es-419": "Intensidad de vibración",
+      "ja-jp": "振動の強さ",
+      "zh-CN": "振动强度",
+      "fr-FR": "Intensité des vibrations"
+    },
     "settings.input.kind": {
       "en": "Controller type",
       "pt-BR": "Tipo de controle",

@@ -50,6 +50,8 @@ internal sealed class InputSettingsSection : ISettingsSection
         {
             DrawDeviceCombo();
             ImGui.Spacing();
+            DrawRumbleStrength();
+            ImGui.Spacing();
         }
 
         if (_gamepadMode && !InputManager.IsPadConnected(_padIndex))
@@ -128,6 +130,15 @@ internal sealed class InputSettingsSection : ISettingsSection
                 ImGui.EndCombo();
             }
         }
+    }
+
+    private static void DrawRumbleStrength()
+    {
+        var strength = ConfigManager.Game.RumbleStrength;
+        ImGui.SetNextItemWidth(220f);
+        if (ImGui.SliderInt(Localization.T("settings.input.rumble"), ref strength, 0, 200, "%d%%"))
+            ConfigManager.Game.RumbleStrength = Math.Clamp(strength, 0, 200);
+        if (ImGui.IsItemDeactivatedAfterEdit()) ConfigManager.SaveGame();
     }
 
     private static readonly string[] PadKindKeys = ["settings.input.kind.digital", "settings.input.kind.analog"];

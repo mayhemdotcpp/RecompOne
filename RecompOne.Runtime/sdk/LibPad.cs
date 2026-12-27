@@ -15,19 +15,30 @@ public static class LibPad
 
     private static uint _buf1;
     private static uint _buf2;
-    private static int _smallMotorIdx = 0;
-    private static int _largeMotorIdx = 1;
+
+    private const byte SmallMotor = 0;
+
+    private sealed class Actuators
+    {
+        public uint Buffer;
+        public int Length;
+        public readonly byte[] Align = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+    }
+
+    private static readonly Actuators[] _actuators = [new(), new()];
 
     internal static void Reset()
     {
         _buf1 = 0;
         _buf2 = 0;
+        ResetActuators();
     }
 
     internal static void Detach()
     {
         _buf1 = 0;
         _buf2 = 0;
+        ResetActuators();
     }
 
     public static void PadInitDirect(CpuContext c, IMemory m)
@@ -91,50 +102,62 @@ public static class LibPad
 
     public static void PadSetActAlign(CpuContext c, IMemory m)
     {
-        if (!IsPort1(c.A0))
-        {
-            c.V0 = 1;
-            return;
-        }
-
         var ptr = c.A1;
-        var len = c.A2;
-        if (ptr == 0 || len < 2)
+        if (ptr == 0)
         {
             c.V0 = 0;
             return;
         }
 
-        for (var i = 0; i < (int)len && i < 6; i++)
-        {
-            var v = m.ReadU8(ptr + (uint)i);
-            if (v == 0x00) _smallMotorIdx = i;
-            else if (v == 0x01) _largeMotorIdx = i;
-        }
+        var act = _actuators[PortIndex(c.A0)];
+        for (var i = 0; i < act.Align.Length; i++)
+            act.Align[i] = m.ReadU8(ptr + (uint)i);
 
         c.V0 = 1;
     }
 
+    //only registers the buffer, the values in it are sent to the pad on every vblank
     public static void PadSetAct(CpuContext c, IMemory m)
     {
-        if (!IsPort1(c.A0))
-        {
-            c.V0 = 1;
-            return;
-        }
-
-        var ptr = c.A1;
-        var len = c.A2;
-        if (ptr == 0 || len == 0)
-        {
-            c.V0 = 0;
-            return;
-        }
-
-        var small = _smallMotorIdx < (int)len ? m.ReadU8(ptr + (uint)_smallMotorIdx) : (byte)0;
-        var large = _largeMotorIdx < (int)len ? m.ReadU8(ptr + (uint)_largeMotorIdx) : (byte)0;
-        InputManager.SetRumble(large, small);
+        var act = _actuators[PortIndex(c.A0)];
+        act.Buffer = c.A1;
+        act.Length = (int)Math.Min(c.A2, (uint)act.Align.Length);
         c.V0 = 1;
+    }
+
+    internal static void PumpActuators(IMemory m)
+    {
+        for (var port = 0; port < _actuators.Length; port++)
+        {
+            var act = _actuators[port];
+            byte small = 0, large = 0;
+            if (act.Buffer != 0)
+                for (var i = 0; i < act.Align.Length; i++)
+                {
+                    //0 is the small on/off motor, 1 the large variable one, 0xFF is unused
+                    var motor = act.Align[i];
+                    if (motor > 1 || i >= act.Length) continue;
+                    var value = m.ReadU8(act.Buffer + (uint)i);
+                    if (motor == SmallMotor) small = (byte)(value & 1);
+                    else large = value;
+                }
+
+            InputManager.SetRumble(port, large, small);
+        }
+    }
+
+    private static void ResetActuators()
+    {
+        for (var port = 0; port < _actuators.Length; port++)
+        {
+            _actuators[port] = new Actuators();
+            InputManager.SetRumble(port, 0, 0);
+        }
+    }
+
+    private static int PortIndex(uint port)
+    {
+        return IsPort1(port) ? 0 : 1;
     }
 
     public static void Refresh(IMemory m)

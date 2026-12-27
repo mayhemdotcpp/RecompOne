@@ -181,6 +181,15 @@ internal static unsafe class InputManager
 
     private static void CloseControllers()
     {
+        lock (_padLock)
+        {
+            CloseControllersLocked();
+        }
+    }
+
+    private static void CloseControllersLocked()
+    {
+        Array.Clear(_motors);
         if (_pad0 != null)
         {
             _sdl?.GameControllerClose(_pad0);
@@ -255,8 +264,11 @@ internal static unsafe class InputManager
         }
 
         var used = new HashSet<int>();
-        _pad0 = OpenFor(found, ConfigManager.Game.PadDevice, used);
-        _pad1 = OpenFor(found, ConfigManager.Game.PadDevice2, used);
+        lock (_padLock)
+        {
+            _pad0 = OpenFor(found, ConfigManager.Game.PadDevice, used);
+            _pad1 = OpenFor(found, ConfigManager.Game.PadDevice2, used);
+        }
     }
 
     private static GameController* OpenFor(List<(int Index, string Id, string Name)> found, string wanted,
@@ -436,14 +448,78 @@ internal static unsafe class InputManager
         return (byte)Math.Clamp((int)MathF.Round((f + 1.0f) * 127.5f), 0, 255);
     }
 
-    public static void SetRumble(byte large, byte small)
+    //the motors stop by themselves when the game stalls and stops refreshing them
+    private const uint RumbleTimeoutMs = 250;
+    private const double RumbleRefreshMs = 100.0;
+
+    //The motors of a DualShock are weights that take time to spin up and down. Games rely on it: they
+    //pulse the small motor for a frame or two and the pad turns that into a soft uneven rattle. Modern
+    //pads follow every pulse at once, so the speed of the original motors is simulated here instead.
+    private const float LargeSpinUpMs = 110f;
+    private const float LargeSpinDownMs = 160f;
+    private const float SmallSpinUpMs = 55f;
+    private const float SmallSpinDownMs = 90f;
+    private const float LargeMotorScale = 1.0f;
+    private const float SmallMotorScale = 0.6f;
+    private const int RumbleSteps = 64;
+
+    private struct Motors
     {
-        if (_sdl == null || _pad0 == null) return;
-        var lo = (ushort)(large * 257);
-        var hi = small != 0 ? (ushort)65535 : (ushort)0;
-        var duration = large == 0 && small == 0 ? 0u : 500u;
-        _sdl.GameControllerRumble(_pad0, lo, hi, duration);
+        public float Large;
+        public float Small;
+        public double UpdatedMs;
+        public int SentLarge;
+        public int SentSmall;
+        public double SentMs;
     }
+
+    private static readonly object _padLock = new();
+    private static readonly Motors[] _motors = new Motors[2];
+
+    //called from the game thread on every vblank, controllers are opened and closed on the window thread
+    public static void SetRumble(int pad, byte large, byte small)
+    {
+        lock (_padLock)
+        {
+            ref var motors = ref _motors[pad];
+            var now = FrameClock.Now;
+            var elapsed = (float)Math.Clamp(now - motors.UpdatedMs, 0.0, 100.0);
+            motors.UpdatedMs = now;
+            motors.Large = Spin(motors.Large, large / 255f, elapsed, LargeSpinUpMs, LargeSpinDownMs);
+            motors.Small = Spin(motors.Small, small != 0 ? 1f : 0f, elapsed, SmallSpinUpMs, SmallSpinDownMs);
+
+            var lo = MotorPower(motors.Large, LargeMotorScale);
+            var hi = MotorPower(motors.Small, SmallMotorScale);
+            var idle = lo == 0 && hi == 0;
+            if (lo == motors.SentLarge && hi == motors.SentSmall &&
+                (idle || now - motors.SentMs < RumbleRefreshMs)) return;
+
+            if (RumbleTrace) Console.WriteLine($"[rumble] {now:F1} pad={pad} large={large} small={small} out={lo}/{hi}");
+            motors.SentLarge = lo;
+            motors.SentSmall = hi;
+            motors.SentMs = now;
+
+            var ctrl = pad == 0 ? _pad0 : _pad1;
+            if (_sdl == null || ctrl == null) return;
+            _sdl.GameControllerRumble(ctrl, (ushort)(lo * ushort.MaxValue / RumbleSteps),
+                (ushort)(hi * ushort.MaxValue / RumbleSteps), idle ? 0u : RumbleTimeoutMs);
+        }
+    }
+
+    private static float Spin(float speed, float target, float elapsedMs, float upMs, float downMs)
+    {
+        speed += (target - speed) * (1f - MathF.Exp(-elapsedMs / (target > speed ? upMs : downMs)));
+        return target <= 0f && speed < 0.05f ? 0f : speed;
+    }
+
+    //the force of a spinning weight grows with the square of its speed
+    private static int MotorPower(float speed, float scale)
+    {
+        var power = speed * speed * scale * ConfigManager.Game.RumbleStrength / 100f;
+        return (int)MathF.Round(Math.Clamp(power, 0f, 1f) * RumbleSteps);
+    }
+
+    private static readonly bool RumbleTrace = Environment.GetEnvironmentVariable("RECOMPONE_RUMBLE_TRACE") == "1";
 
     private static void OnKeyDown(IKeyboard kb, Key key, int _)
     {

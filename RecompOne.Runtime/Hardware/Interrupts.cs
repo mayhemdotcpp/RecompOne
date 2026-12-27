@@ -251,6 +251,7 @@ public static class Interrupts
 
     private static void ServiceIrq(int irq, CpuContext cpu, IMemory mem)
     {
+        if (irq == 0) Sdk.LibPad.PumpActuators(mem);
         BiosB.DeliverIrqEvents(cpu, mem, irq);
 
         DispatchChains(cpu, mem);
