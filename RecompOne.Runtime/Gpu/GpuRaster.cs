@@ -116,7 +116,11 @@ public sealed partial class Gpu
             }
         }
 
-        if (Pgxp.Pgxp.Enabled) ResolveAmbiguous(v, words, seqs, n);
+        if (Pgxp.Pgxp.Enabled)
+        {
+            Pgxp.PgxpWeld.MarkDrawn();
+            ResolveAmbiguous(v, words, seqs, n);
+        }
 
         //dispatch the render event for prims
         if (Event.HasAnyListeners<RenderPrimEvent>())

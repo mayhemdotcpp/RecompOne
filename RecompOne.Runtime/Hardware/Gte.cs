@@ -385,7 +385,7 @@ public static class Gte
         SY[1] = SY[2];
         SY[2] = (short)ny;
 
-        if (Pgxp.Pgxp.Enabled) PushPrecise(m3, nx, ny);
+        if (Pgxp.Pgxp.Enabled) PushPrecise(Fraction(m1, sf, IR1), Fraction(m2, sf, IR2), m3, nx, ny);
 
         if (last)
         {
@@ -400,14 +400,21 @@ public static class Gte
         if ((FLAG & 0x7F87E000u) != 0) FLAG |= 0x80000000u;
     }
 
-    private static void PushPrecise(long zAcc, int nx, int ny)
+    //IR1 and IR2 drop the fraction of the rotated vertex, close to the camera that is worth whole pixels
+    private static double Fraction(long acc, int sf, int ir)
+    {
+        return (int)(acc >> sf) == ir ? acc / (double)(1L << sf) : ir;
+    }
+
+    private static void PushPrecise(double x, double y, long zAcc, int nx, int ny)
     {
         var z = zAcc * (1.0 / 4096.0);
+        if (Pgxp.Pgxp.Weld && z > H / 2.0) Pgxp.PgxpWeld.Apply(ref x, ref y, ref z, TransformSerial);
         var w = Math.Max(z, H / 2.0);
         var hDivSz = H / w;
 
-        var px = (float)(OFX / 65536.0 + IR1 * hDivSz);
-        var py = (float)(OFY / 65536.0 + IR2 * hDivSz);
+        var px = (float)(OFX / 65536.0 + x * hDivSz);
+        var py = (float)(OFY / 65536.0 + y * hDivSz);
 
         px = Math.Clamp(px, -0x400, 0x3FF);
         py = Math.Clamp(py, -0x400, 0x3FF);

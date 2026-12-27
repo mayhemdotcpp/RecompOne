@@ -14,6 +14,7 @@ public static class Pgxp
     public const string KeyCacheW = "pgxp.cache_w";
     public const string KeyCpu = "pgxp.cpu";
     public const string KeyMemory = "pgxp.memory";
+    public const string KeyWeld = "pgxp.weld";
     public const string KeyTolerance = "pgxp.tolerance";
     
     public const float DefaultTolerance = 2f;
@@ -27,6 +28,7 @@ public static class Pgxp
     public static bool CacheW { get; private set; }
     public static bool CpuTracking { get; private set; }
     public static bool MemoryTracking { get; private set; }
+    public static bool Weld { get; private set; }
     public static float Tolerance { get; private set; }
     
     public static bool CullingCorrection => Enabled && Culling;
@@ -42,6 +44,7 @@ public static class Pgxp
         CacheW = VertexCache && view.GetBool(KeyCacheW, true);
         CpuTracking = Enabled && view.GetBool(KeyCpu, true);
         MemoryTracking = Enabled && view.GetBool(KeyMemory, true);
+        Weld = view.GetBool(KeyWeld, true);
         Tolerance = view.GetFloat(KeyTolerance, DefaultTolerance);
         
         _loaded = true;
