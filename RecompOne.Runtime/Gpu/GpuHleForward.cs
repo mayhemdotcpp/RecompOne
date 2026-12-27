@@ -59,7 +59,10 @@ public sealed partial class Gpu
         
         var be = GpuHle.Backend!;
         be.SetDrawEnv(CurEnv());
-        be.DrawTri(HV(a, invalidW), HV(b, invalidW), HV(c, invalidW), PrimOf(tex, semi, raw, clut, gouraud));
+        HleVertex va = HV(a, invalidW), vb = HV(b, invalidW), vc = HV(c, invalidW);
+        if (Pgxp.Pgxp.FillSeams && !semi && va.Depth > 0f && vb.Depth > 0f && vc.Depth > 0f)
+            Pgxp.PgxpSeams.Grow(ref va, ref vb, ref vc);
+        be.DrawTri(va, vb, vc, PrimOf(tex, semi, raw, clut, gouraud));
     }
 
     private void HleRect(int x, int y, int w, int h, int u, int v, int clut, int r, int g, int b, bool tex, bool semi,
