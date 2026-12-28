@@ -10,6 +10,7 @@ public static class LibPad
     private const byte Connected = 0x00;
     private const byte Disconnected = 0xFF;
     private const byte DigitalId = 0x41;
+    private const byte AnalogId = 0x73;
     private const uint PadStateDiscon = 0;
     private const uint PadStateStable = 6;
 
@@ -140,10 +141,10 @@ public static class LibPad
     public static void Refresh(IMemory m)
     {
         if (_buf1 != 0)
-            WritePad(m, _buf1, Controller.State, true,
+            WritePad(m, _buf1, Controller.State, true, Controller.Analog,
                 Controller.RightX, Controller.RightY, Controller.LeftX, Controller.LeftY);
         if (_buf2 != 0)
-            WritePad(m, _buf2, Controller.State2, Controller.Connected2,
+            WritePad(m, _buf2, Controller.State2, Controller.Connected2, Controller.Analog2,
                 Controller.RightX2, Controller.RightY2, Controller.LeftX2, Controller.LeftY2);
     }
 
@@ -152,10 +153,11 @@ public static class LibPad
         return (port & 0x10u) == 0;
     }
 
-    private static void WritePad(IMemory m, uint buf, ushort buttons, bool present, byte rx, byte ry, byte lx, byte ly)
+    private static void WritePad(IMemory m, uint buf, ushort buttons, bool present, bool analog,
+        byte rx, byte ry, byte lx, byte ly)
     {
         m.WriteU8(buf + 0, present ? Connected : Disconnected);
-        m.WriteU8(buf + 1, present ? DigitalId : Disconnected);
+        m.WriteU8(buf + 1, !present ? Disconnected : analog ? AnalogId : DigitalId);
         m.WriteU8(buf + 2, (byte)(buttons & 0xFF));
         m.WriteU8(buf + 3, (byte)(buttons >> 8));
         m.WriteU8(buf + 4, present ? rx : (byte)0x80);
